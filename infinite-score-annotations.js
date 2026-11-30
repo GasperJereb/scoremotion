@@ -43,7 +43,7 @@ const ScoreAnnotations = (() => {
     if (!cues.length) return g;
 
     const { W, H, rows, gap } = g;
-    const laneHeight = H * .07;
+    const laneHeight = H * .043;
     const padding = H * .006;
     const branding = get('branding').checked;
     const rubric = branding && textSpec(W, H, 'Rubric', get('reelRubric').value, 'sans-serif');
@@ -129,16 +129,18 @@ const ScoreAnnotations = (() => {
     const halfHeight = Math.max(size / 2, text.actualBoundingBoxAscent, text.actualBoundingBoxDescent);
     const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
     const halfRotatedWidth = cos * halfWidth + sin * halfHeight;
-    const halfRotatedHeight = sin * halfWidth + cos * halfHeight;
-    const scale = Math.min(1, W * maxWidth / (2 * halfRotatedWidth), (lane.bottom - lane.top) / (2 * halfRotatedHeight));
-    const width = halfRotatedWidth * scale, height = halfRotatedHeight * scale;
+    const rotatedAscent = sin * halfWidth + cos * text.actualBoundingBoxAscent;
+    const rotatedDescent = sin * halfWidth + cos * text.actualBoundingBoxDescent;
+    const scale = Math.min(1, W * maxWidth / (2 * halfRotatedWidth),
+      (lane.bottom - lane.top) / (rotatedAscent + rotatedDescent));
+    const width = halfRotatedWidth * scale, ascent = rotatedAscent * scale, descent = rotatedDescent * scale;
     const offset = g.head + 2 * width <= W * .84 ? width : -width;
     const x = scoreX + offset;
     const top = scoreTop(g, x - width - H * .004, x + width + H * .004);
-    const textBottom = (sin * halfWidth + cos * text.actualBoundingBoxDescent) * scale;
-    const lowest = Math.max(lane.top + height, lane.bottom + (top - g.y) - textBottom);
-    const y = lowest - (lowest - lane.top - height) * cue.height / 100;
-    const box = { left: Math.max(0, x - width), right: Math.min(W, x + width), top: y - height, bottom: y + height };
+    const highest = lane.top + ascent;
+    const lowest = Math.max(highest, lane.bottom + top - g.y - descent);
+    const y = lowest - (lowest - highest) * cue.height / 100;
+    const box = { left: Math.max(0, x - width), right: Math.min(W, x + width), top: y - ascent, bottom: y + descent };
     const gap = H * .003;
     if (box.right > box.left && !drawn.some(other => box.left < other.right + gap && box.right + gap > other.left &&
       box.top < other.bottom + gap && box.bottom + gap > other.top)) {
