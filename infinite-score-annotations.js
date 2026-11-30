@@ -8,7 +8,7 @@ const ScoreAnnotations = (() => {
 
   function reserve(g, ctx, get, textSpec, metrics, annotations, bounds) {
     if (!g.reel || !annotations.length || bounds.end <= bounds.start) return g;
-    const cues = annotations.filter(cue => cue.text.trim() && cue.time >= bounds.start && cue.time < bounds.end);
+    const cues = annotations.filter(cue => cue.text.trim());
     if (!cues.length) return g;
 
     const { W, H, rows, gap } = g;
@@ -53,19 +53,26 @@ const ScoreAnnotations = (() => {
       ...g, band, y, scale: band / g.c.h, metrics,
       annotationHeader: stackHeader,
       annotationSpace: laneHeight,
-      annotationLane: { top, bottom: y - padding, cues, end: bounds.end }
+      annotationLane: { top, bottom: y - padding, cues }
     };
   }
 
   function draw(ctx, g, positionAtTime) {
     const lane = g.annotationLane;
-    if (!lane || g.outro || g.time >= lane.end || lane.bottom <= lane.top) return;
-    let cue;
-    for (const candidate of lane.cues) {
-      if (candidate.time <= g.time && (!cue || candidate.time >= cue.time)) cue = candidate;
+    if (!lane || g.outro || lane.bottom <= lane.top) return;
+    const { W } = g;
+    const visible = [];
+    for (const cue of lane.cues) {
+      const scoreX = cue.scoreX ?? (g.base.l + positionAtTime(cue.time) * g.base.w);
+      const x = (scoreX - g.left) * g.scale;
+      if (scoreX >= g.c.l && scoreX <= g.c.r && x > 0 && x < W) visible.push({ cue, x });
     }
-    if (!cue) return;
+    visible.sort((a, b) => Math.abs(a.x - g.head) - Math.abs(b.x - g.head) || b.cue.time - a.cue.time);
+    const drawn = [];
+    for (const { cue, x } of visible) drawCue(ctx, g, lane, cue, x, drawn);
+  }
 
+  function drawCue(ctx, g, lane, cue, scoreX, drawn) {
     const { W, H } = g;
     const angle = cue.angle * Math.PI / 180;
     const left = W * .07, right = W * .84;
@@ -84,23 +91,28 @@ const ScoreAnnotations = (() => {
     const halfRotatedHeight = sin * halfWidth + cos * halfHeight;
     const scale = Math.min(1, W * .155 / halfRotatedWidth, (lane.bottom - lane.top) / (2 * halfRotatedHeight));
     const width = halfRotatedWidth * scale, height = halfRotatedHeight * scale;
-    const edge = W * .05;
-    const offset = g.head + 2 * width + edge <= right ? width : -width;
-    const anchor = clamp(g.head + offset, left + width + edge, right - width - edge);
-    const x = anchor + (positionAtTime(cue.time) - g.x) * g.base.w * g.scale;
+    const offset = g.head + 2 * width <= right ? width : -width;
+    const x = clamp(scoreX + offset, left + width, right - width);
     const y = lane.bottom - height - (lane.bottom - lane.top - 2 * height) * cue.height / 100;
-    const visibility = Math.min((g.time - cue.time) / .14, (lane.end - g.time) / .18, (x - width - left) / edge, (right - x - width) / edge);
-    ctx.globalAlpha *= clamp(visibility, 0, 1);
-    ctx.translate(x, y);
-    ctx.rotate(angle);
-    ctx.scale(scale, scale);
-    ctx.fillText(value, 0, 0);
+    const box = { left: x - width, right: x + width, top: y - height, bottom: y + height };
+    const gap = H * .003;
+    if (!drawn.some(other => box.left < other.right + gap && box.right + gap > other.left &&
+      box.top < other.bottom + gap && box.bottom + gap > other.top)) {
+      drawn.push(box);
+      const edge = W * .01;
+      ctx.globalAlpha *= Math.min(1, scoreX / edge, (W - scoreX) / edge);
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.scale(scale, scale);
+      ctx.fillText(value, 0, 0);
+    }
     ctx.restore();
   }
 
   function valid(cue) {
     return cue && typeof cue.text === 'string' && cue.text.length <= maxTextLength &&
       Number.isFinite(cue.time) && cue.time >= 0 &&
+      (cue.scoreX === undefined || (Number.isFinite(cue.scoreX) && cue.scoreX >= 0)) &&
       Number.isFinite(cue.height) && cue.height >= 0 && cue.height <= 100 &&
       Number.isFinite(cue.angle) && Math.abs(cue.angle) <= maxAngle && typeof cue.italic === 'boolean';
   }
