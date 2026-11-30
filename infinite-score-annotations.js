@@ -75,7 +75,7 @@ const ScoreAnnotations = (() => {
   function drawCue(ctx, g, lane, cue, scoreX, drawn) {
     const { W, H } = g;
     const angle = cue.angle * Math.PI / 180;
-    const left = W * .07, right = W * .84;
+    const left = W * .07;
     const size = H * .019;
     ctx.save();
     ctx.fillStyle = '#00522C';
@@ -91,20 +91,23 @@ const ScoreAnnotations = (() => {
     const halfRotatedHeight = sin * halfWidth + cos * halfHeight;
     const scale = Math.min(1, W * .155 / halfRotatedWidth, (lane.bottom - lane.top) / (2 * halfRotatedHeight));
     const width = halfRotatedWidth * scale, height = halfRotatedHeight * scale;
-    const offset = g.head + 2 * width <= right ? width : -width;
+    const offset = g.head + 2 * width <= W * .84 ? width : -width;
     const x = scoreX + offset;
     const y = lane.bottom - height - (lane.bottom - lane.top - 2 * height) * cue.height / 100;
-    const box = { left: Math.max(left, x - width), right: Math.min(right, x + width), top: y - height, bottom: y + height };
+    const box = { left: Math.max(left, x - width), right: Math.min(W, x + width), top: y - height, bottom: y + height };
     const visibleWidth = box.right - box.left;
     const gap = H * .003;
     if (visibleWidth > 0 && !drawn.some(other => box.left < other.right + gap && box.right + gap > other.left &&
       box.top < other.bottom + gap && box.bottom + gap > other.top)) {
       drawn.push(box);
       const edgeFade = W * .18;
-      const progress = Math.min(visibleWidth / (2 * width), scoreX / edgeFade, (W - scoreX) / edgeFade);
-      ctx.globalAlpha *= progress * progress * (3 - 2 * progress);
+      const leftProgress = Math.min(1, (x + width - left) / (2 * width), scoreX / edgeFade);
+      const rightProgress = Math.min(1, (W - scoreX) / edgeFade);
+      const fadeOut = leftProgress * leftProgress * (3 - 2 * leftProgress);
+      const fadeIn = rightProgress * (2 - rightProgress);
+      ctx.globalAlpha *= Math.min(fadeIn, fadeOut);
       ctx.beginPath();
-      ctx.rect(left, lane.top, right - left, lane.bottom - lane.top);
+      ctx.rect(left, lane.top, W - left, lane.bottom - lane.top);
       ctx.clip();
       ctx.translate(x, y);
       ctx.rotate(angle);
