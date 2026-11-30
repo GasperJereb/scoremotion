@@ -3,6 +3,8 @@
 const ScoreAnnotations = (() => {
   const maxTextLength = 100;
   const maxAngle = 15;
+  const maxWidth = .31;
+  const ink = '#00522C';
   const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
   const headerFields = ['Composer', 'Title', 'Subtitle'];
 
@@ -57,28 +59,38 @@ const ScoreAnnotations = (() => {
     };
   }
 
-  function draw(ctx, g, positionAtTime) {
+  function draw(ctx, g, positionAtTime, opacity, edges) {
     const lane = g.annotationLane;
-    if (!lane || g.outro || lane.bottom <= lane.top) return;
+    if (!lane || opacity <= 0 || lane.bottom <= lane.top) return;
     const { W } = g;
+    const maxOverhang = W * maxWidth;
     const visible = [];
     for (const cue of lane.cues) {
       const scoreX = cue.scoreX ?? (g.base.l + positionAtTime(cue.time) * g.base.w);
       const x = (scoreX - g.left) * g.scale;
-      if (scoreX >= g.c.l && scoreX <= g.c.r && x > 0 && x < W) visible.push({ cue, x });
+      if (scoreX >= g.c.l && scoreX <= g.c.r && x > -maxOverhang && x < W + maxOverhang) visible.push({ cue, x });
     }
     visible.sort((a, b) => Math.abs(a.x - g.head) - Math.abs(b.x - g.head) || b.cue.time - a.cue.time);
     const drawn = [];
-    for (const { cue, x } of visible) drawCue(ctx, g, lane, cue, x, drawn);
+    for (const { cue, x } of visible) drawCue(ctx, g, lane, cue, x, drawn, opacity, edges);
   }
 
-  function drawCue(ctx, g, lane, cue, scoreX, drawn) {
+  function edgeInk(ctx, W, x, angle, scale, edges) {
+    // Project the frame's horizontal gradient into the rotated text coordinates.
+    const dx = Math.cos(angle) / scale, dy = -Math.sin(angle) / scale;
+    const gradient = ctx.createLinearGradient(-x * dx, -x * dy, (W - x) * dx, (W - x) * dy);
+    gradient.addColorStop(0, edges.left ? ink + '00' : ink);
+    gradient.addColorStop(edges.left, ink);
+    gradient.addColorStop(1 - edges.right, ink);
+    gradient.addColorStop(1, edges.right ? ink + '00' : ink);
+    return gradient;
+  }
+
+  function drawCue(ctx, g, lane, cue, scoreX, drawn, opacity, edges) {
     const { W, H } = g;
     const angle = cue.angle * Math.PI / 180;
-    const left = W * .07;
     const size = H * .019;
     ctx.save();
-    ctx.fillStyle = '#00522C';
     ctx.font = cue.italic ? 'italic ' + size + 'px Georgia, serif' : size + 'px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -89,29 +101,22 @@ const ScoreAnnotations = (() => {
     const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
     const halfRotatedWidth = cos * halfWidth + sin * halfHeight;
     const halfRotatedHeight = sin * halfWidth + cos * halfHeight;
-    const scale = Math.min(1, W * .155 / halfRotatedWidth, (lane.bottom - lane.top) / (2 * halfRotatedHeight));
+    const scale = Math.min(1, W * maxWidth / (2 * halfRotatedWidth), (lane.bottom - lane.top) / (2 * halfRotatedHeight));
     const width = halfRotatedWidth * scale, height = halfRotatedHeight * scale;
     const offset = g.head + 2 * width <= W * .84 ? width : -width;
     const x = scoreX + offset;
     const y = lane.bottom - height - (lane.bottom - lane.top - 2 * height) * cue.height / 100;
-    const box = { left: Math.max(left, x - width), right: Math.min(W, x + width), top: y - height, bottom: y + height };
-    const visibleWidth = box.right - box.left;
+    const box = { left: Math.max(0, x - width), right: Math.min(W, x + width), top: y - height, bottom: y + height };
     const gap = H * .003;
-    if (visibleWidth > 0 && !drawn.some(other => box.left < other.right + gap && box.right + gap > other.left &&
+    if (box.right > box.left && !drawn.some(other => box.left < other.right + gap && box.right + gap > other.left &&
       box.top < other.bottom + gap && box.bottom + gap > other.top)) {
       drawn.push(box);
-      const edgeFade = W * .18;
-      const leftProgress = Math.min(1, (x + width - left) / (2 * width), scoreX / edgeFade);
-      const rightProgress = Math.min(1, (W - scoreX) / edgeFade);
-      const fadeOut = leftProgress * leftProgress * (3 - 2 * leftProgress);
-      const fadeIn = rightProgress * (2 - rightProgress);
-      ctx.globalAlpha *= Math.min(fadeIn, fadeOut);
-      ctx.beginPath();
-      ctx.rect(left, lane.top, W - left, lane.bottom - lane.top);
-      ctx.clip();
+      ctx.globalAlpha *= opacity;
       ctx.translate(x, y);
       ctx.rotate(angle);
       ctx.scale(scale, scale);
+      ctx.fillStyle = box.left < W * edges.left || box.right > W * (1 - edges.right)
+        ? edgeInk(ctx, W, x, angle, scale, edges) : ink;
       ctx.fillText(value, 0, 0);
     }
     ctx.restore();
