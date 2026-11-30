@@ -8,6 +8,35 @@ const ScoreAnnotations = (() => {
   const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
   const headerFields = ['Composer', 'Title', 'Subtitle'];
 
+  function readInk(ctx, width, height, scale) {
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    const ink = new Uint8Array(width * height);
+    for (let i = 0; i < ink.length; i++) {
+      const offset = i * 4;
+      ink[i] = pixels[offset] < 210 && pixels[offset + 1] < 210 && pixels[offset + 2] < 210;
+    }
+    return { ink, width, height, scale };
+  }
+
+  function scoreTop(g, left, right) {
+    if (!g.annotationInk) return g.y;
+    const { ink, width, height, scale } = g.annotationInk;
+    const sourceLeft = Math.max(g.c.l, g.left + left / g.scale);
+    const sourceRight = Math.min(g.c.r, g.left + right / g.scale);
+    const firstColumn = Math.max(0, Math.floor(sourceLeft * scale));
+    const lastColumn = Math.min(width, Math.ceil(sourceRight * scale));
+    const firstRow = Math.max(0, Math.floor(g.c.t * scale));
+    const lastRow = Math.min(height, Math.ceil(g.c.b * scale));
+    if (firstColumn >= lastColumn) return g.y;
+    for (let row = firstRow; row < lastRow; row++) {
+      const start = row * width + firstColumn;
+      if (ink.subarray(start, row * width + lastColumn).includes(1)) {
+        return g.y + Math.max(0, row / scale - g.c.t) * g.scale;
+      }
+    }
+    return g.y;
+  }
+
   function reserve(g, ctx, get, textSpec, metrics, annotations, bounds) {
     if (!g.reel || !annotations.length || bounds.end <= bounds.start) return g;
     const cues = annotations.filter(cue => cue.text.trim());
@@ -105,7 +134,10 @@ const ScoreAnnotations = (() => {
     const width = halfRotatedWidth * scale, height = halfRotatedHeight * scale;
     const offset = g.head + 2 * width <= W * .84 ? width : -width;
     const x = scoreX + offset;
-    const y = lane.bottom - height - (lane.bottom - lane.top - 2 * height) * cue.height / 100;
+    const top = scoreTop(g, x - width - H * .004, x + width + H * .004);
+    const textBottom = (sin * halfWidth + cos * text.actualBoundingBoxDescent) * scale;
+    const lowest = Math.max(lane.top + height, lane.bottom + (top - g.y) - textBottom);
+    const y = lowest - (lowest - lane.top - height) * cue.height / 100;
     const box = { left: Math.max(0, x - width), right: Math.min(W, x + width), top: y - height, bottom: y + height };
     const gap = H * .003;
     if (box.right > box.left && !drawn.some(other => box.left < other.right + gap && box.right + gap > other.left &&
@@ -130,5 +162,5 @@ const ScoreAnnotations = (() => {
       Number.isFinite(cue.angle) && Math.abs(cue.angle) <= maxAngle && typeof cue.italic === 'boolean';
   }
 
-  return { reserve, draw, valid, maxTextLength, maxAngle };
+  return { reserve, draw, readInk, valid, maxTextLength, maxAngle };
 })();
