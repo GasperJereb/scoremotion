@@ -72,6 +72,16 @@ const ScoreAnnotations = (() => {
     for (const { cue, x } of visible) drawCue(ctx, g, lane, cue, x, drawn);
   }
 
+  function slideX(scoreX, frameWidth, offset, left, right) {
+    const travel = frameWidth * .08;
+    const leftJoin = left + travel;
+    const rightJoin = right - travel;
+    const anchoredX = scoreX + offset;
+    if (anchoredX < leftJoin) return left + travel * scoreX / (leftJoin - offset);
+    if (anchoredX > rightJoin) return right - travel * (frameWidth - scoreX) / (frameWidth - rightJoin + offset);
+    return anchoredX;
+  }
+
   function drawCue(ctx, g, lane, cue, scoreX, drawn) {
     const { W, H } = g;
     const angle = cue.angle * Math.PI / 180;
@@ -92,15 +102,16 @@ const ScoreAnnotations = (() => {
     const scale = Math.min(1, W * .155 / halfRotatedWidth, (lane.bottom - lane.top) / (2 * halfRotatedHeight));
     const width = halfRotatedWidth * scale, height = halfRotatedHeight * scale;
     const offset = g.head + 2 * width <= right ? width : -width;
-    const x = clamp(scoreX + offset, left + width, right - width);
+    const x = slideX(scoreX, W, offset, left + width, right - width);
     const y = lane.bottom - height - (lane.bottom - lane.top - 2 * height) * cue.height / 100;
     const box = { left: x - width, right: x + width, top: y - height, bottom: y + height };
     const gap = H * .003;
     if (!drawn.some(other => box.left < other.right + gap && box.right + gap > other.left &&
       box.top < other.bottom + gap && box.bottom + gap > other.top)) {
       drawn.push(box);
-      const edge = W * .01;
-      ctx.globalAlpha *= Math.min(1, scoreX / edge, (W - scoreX) / edge);
+      const edgeFade = W * .18;
+      const progress = Math.min(1, scoreX / edgeFade, (W - scoreX) / edgeFade);
+      ctx.globalAlpha *= progress * progress * (3 - 2 * progress);
       ctx.translate(x, y);
       ctx.rotate(angle);
       ctx.scale(scale, scale);
