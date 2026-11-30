@@ -20,3 +20,5 @@
 .preview-timeline{margin-top:12px;display:grid;grid-template-columns:1fr auto;gap:4px 12px}.preview-timeline input{grid-column:1/-1;width:100%;margin:0}
 
 .score-annotations fieldset{border:0;margin:0;padding:0;min-width:0}.score-annotation{display:flex;flex-wrap:wrap;align-items:end;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.score-annotation .annotation-text{flex:1 1 200px}.score-annotation .annotation-text input{width:100%}.score-annotation .annotation-italic{align-self:center}
+
+.score-annotation .annotation-show{display:grid;place-items:center;min-width:40px;min-height:40px;padding:0}.annotation-show svg{display:block;width:19px;height:19px}.annotation-show:hover{background:var(--paper)}

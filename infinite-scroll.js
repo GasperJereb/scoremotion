@@ -201,6 +201,16 @@ projectDrop.addEventListener('dragleave',e=>{if(!projectDrop.contains(e.relatedT
 projectDrop.addEventListener('drop',e=>{e.preventDefault();projectDrop.classList.remove('drop-active');if(projectBusy||exporting)return;const f=e.dataTransfer.files[0];if(!f||!/\.scoremotion$/i.test(f.name)){status.textContent='Drop a .scoremotion project file here.';return}if(projectDirty()&&!confirm('Discard unsaved project changes?'))return;openProjectFile(f,null)});
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&!cd.open){const key=e.key.toLowerCase();if(key==='s'){e.preventDefault();saveProject()}else if(key==='o'){e.preventDefault();chooseProject()}}});
 window.addEventListener('beforeunload',e=>{if(projectDirty()){e.preventDefault();e.returnValue=''}});
+function showAnnotation(cue){
+ if(!page||exporting||projectBusy)return;
+ const base=crop();
+ if(!base)return;
+ const time=clamp(cue.time,0,duration());
+ if(duration())seekPreviewAudio(time);
+ moveTo(cue.scoreX===undefined?position(time):(cue.scoreX-base.l)/base.w);
+ cv.scrollIntoView({block:'nearest'});
+}
+
 function drawAnnotationControls(){
  const list=$('scoreAnnotationList');
  list.replaceChildren();
@@ -234,6 +244,13 @@ function drawAnnotationControls(){
   addField('height','Height above score (%)',{type:'number',min:0,max:100,step:1},'annotation-height');
   addField('angle','Tilt (°)',{type:'number',min:-ScoreAnnotations.maxAngle,max:ScoreAnnotations.maxAngle,step:1},'annotation-angle');
   addField('italic','Italic',{type:'checkbox'},'annotation-italic reel-check');
+  const show=document.createElement('button');
+  show.type='button';
+  show.className='crop-secondary annotation-show';
+  show.title='Show annotation in preview';
+  show.setAttribute('aria-label','Show annotation '+(index+1)+' in preview');
+  show.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>';
+  show.onclick=()=>showAnnotation(scoreAnnotations[index]);
   const remove=document.createElement('button');
   remove.type='button';
   remove.className='crop-secondary';
@@ -246,7 +263,7 @@ function drawAnnotationControls(){
    record();
    request();
   };
-  row.append(remove);
+  row.append(show,remove);
   list.append(row);
  });
 }
@@ -283,6 +300,12 @@ audio.addEventListener('seeking',()=>{
  else if(!r)$('livePreviewStatus').textContent='';
  request();
 });
+function seekPreviewAudio(time){
+ if(time===audio.currentTime)return;
+ audio.currentTime=time;
+ internalAudioTime=audio.seeking?audio.currentTime:null;
+}
+
 $('previewTimeline').oninput=()=>{
  const timing=previewTiming();
  if(!timing||exporting||projectBusy)return;
@@ -293,11 +316,7 @@ $('previewTimeline').oninput=()=>{
  following=true;
  previewTime=time;
  // The canvas can show the silent closing card beyond the last audio sample.
- const audioTime=Math.min(time,timing.end);
- if(audioTime!==audio.currentTime){
-  audio.currentTime=audioTime;
-  internalAudioTime=audio.seeking?audio.currentTime:null;
- }
+ seekPreviewAudio(Math.min(time,timing.end));
  request();
 };
 function finishLivePreview(r){
