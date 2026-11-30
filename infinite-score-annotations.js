@@ -1,0 +1,109 @@
+'use strict';
+
+const ScoreAnnotations = (() => {
+  const maxTextLength = 100;
+  const maxAngle = 15;
+  const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+  const headerFields = ['Composer', 'Title', 'Subtitle'];
+
+  function reserve(g, ctx, get, textSpec, metrics, annotations, bounds) {
+    if (!g.reel || !annotations.length || bounds.end <= bounds.start) return g;
+    const cues = annotations.filter(cue => cue.text.trim() && cue.time >= bounds.start && cue.time < bounds.end);
+    if (!cues.length) return g;
+
+    const { W, H, rows, gap } = g;
+    const laneHeight = H * .07;
+    const padding = H * .006;
+    const branding = get('branding').checked;
+    const rubric = branding && textSpec(W, H, 'Rubric', get('reelRubric').value, 'sans-serif');
+    const manualY = key => H * clamp(Number(get('reel' + key + 'Y').value), 0, 100) / 100;
+    const bottomOf = (spec, y) => {
+      if (!spec) return 0;
+      ctx.save();
+      ctx.font = spec.size + 'px ' + spec.font;
+      ctx.textBaseline = 'middle';
+      const descent = ctx.measureText(spec.value).actualBoundingBoxDescent;
+      ctx.restore();
+      return y + Math.max(spec.height / 2, descent) + padding;
+    };
+    const rubricBottom = bottomOf(rubric, manualY('Rubric'));
+    const headerBottom = Math.max(0, ...headerFields.map(key => bottomOf(metrics?.specs[key], manualY(key))));
+    const stackHeader = !!(metrics?.header.length && (g.adaptive || headerBottom > g.y - laneHeight));
+    const topOfLane = stackHeader ? H * .105 + metrics.top : headerBottom;
+    const minBand = H * .06;
+    const gaps = (rows - 1) * gap;
+    const minY = Math.min(H - rows * minBand - gaps, Math.max(topOfLane, rubricBottom) + laneHeight);
+    const bottom = g.adaptive ? H * .75 - metrics.bottom : g.y + rows * g.band + gaps;
+    const available = Math.min(H, Math.max(bottom, minY + rows * minBand + gaps));
+    const band = Math.min(g.band, (available - minY - gaps) / rows);
+    const y = clamp(g.y, minY, available - rows * band - gaps);
+
+    let actualHeaderBottom = headerBottom;
+    if (stackHeader) {
+      let rowTop = y - metrics.top - laneHeight;
+      actualHeaderBottom = 0;
+      for (const key of metrics.header) {
+        const spec = metrics.specs[key];
+        actualHeaderBottom = Math.max(actualHeaderBottom, bottomOf(spec, rowTop + spec.height / 2));
+        rowTop += spec.height + metrics.lineGap;
+      }
+    }
+    const top = Math.max(y - laneHeight + padding, actualHeaderBottom, rubricBottom);
+    return {
+      ...g, band, y, scale: band / g.c.h, metrics,
+      annotationHeader: stackHeader,
+      annotationSpace: laneHeight,
+      annotationLane: { top, bottom: y - padding, cues, end: bounds.end }
+    };
+  }
+
+  function draw(ctx, g, positionAtTime) {
+    const lane = g.annotationLane;
+    if (!lane || g.outro || g.time >= lane.end || lane.bottom <= lane.top) return;
+    let cue;
+    for (const candidate of lane.cues) {
+      if (candidate.time <= g.time && (!cue || candidate.time >= cue.time)) cue = candidate;
+    }
+    if (!cue) return;
+
+    const { W, H } = g;
+    const angle = cue.angle * Math.PI / 180;
+    const left = W * .07, right = W * .84;
+    const size = H * .019;
+    ctx.save();
+    ctx.fillStyle = '#00522C';
+    ctx.font = cue.italic ? 'italic ' + size + 'px Georgia, serif' : size + 'px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const value = cue.text.trim();
+    const text = ctx.measureText(value);
+    const halfWidth = Math.max(text.width / 2, text.actualBoundingBoxLeft, text.actualBoundingBoxRight);
+    const halfHeight = Math.max(size / 2, text.actualBoundingBoxAscent, text.actualBoundingBoxDescent);
+    const cos = Math.abs(Math.cos(angle)), sin = Math.abs(Math.sin(angle));
+    const halfRotatedWidth = cos * halfWidth + sin * halfHeight;
+    const halfRotatedHeight = sin * halfWidth + cos * halfHeight;
+    const scale = Math.min(1, W * .155 / halfRotatedWidth, (lane.bottom - lane.top) / (2 * halfRotatedHeight));
+    const width = halfRotatedWidth * scale, height = halfRotatedHeight * scale;
+    const edge = W * .05;
+    const offset = g.head + 2 * width + edge <= right ? width : -width;
+    const anchor = clamp(g.head + offset, left + width + edge, right - width - edge);
+    const x = anchor + (positionAtTime(cue.time) - g.x) * g.base.w * g.scale;
+    const y = lane.bottom - height - (lane.bottom - lane.top - 2 * height) * cue.height / 100;
+    const visibility = Math.min((g.time - cue.time) / .14, (lane.end - g.time) / .18, (x - width - left) / edge, (right - x - width) / edge);
+    ctx.globalAlpha *= clamp(visibility, 0, 1);
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(scale, scale);
+    ctx.fillText(value, 0, 0);
+    ctx.restore();
+  }
+
+  function valid(cue) {
+    return cue && typeof cue.text === 'string' && cue.text.length <= maxTextLength &&
+      Number.isFinite(cue.time) && cue.time >= 0 &&
+      Number.isFinite(cue.height) && cue.height >= 0 && cue.height <= 100 &&
+      Number.isFinite(cue.angle) && Math.abs(cue.angle) <= maxAngle && typeof cue.italic === 'boolean';
+  }
+
+  return { reserve, draw, valid, maxTextLength, maxAngle };
+})();

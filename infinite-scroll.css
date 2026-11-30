@@ -18,3 +18,5 @@
 #videoResult[hidden]{display:none!important}#videoResult{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}#videoDownload{text-decoration:none;display:inline-block}#videoPreview{display:block;max-width:100%;max-height:55vh;margin:12px auto;background:#1b1a18}
 
 .preview-timeline{margin-top:12px;display:grid;grid-template-columns:1fr auto;gap:4px 12px}.preview-timeline input{grid-column:1/-1;width:100%;margin:0}
+
+.score-annotations fieldset{border:0;margin:0;padding:0;min-width:0}.score-annotation{display:flex;flex-wrap:wrap;align-items:end;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.score-annotation .annotation-text{flex:1 1 200px}.score-annotation .annotation-text input{width:100%}.score-annotation .annotation-italic{align-self:center}
