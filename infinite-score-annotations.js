@@ -46,7 +46,7 @@ const ScoreAnnotations = (() => {
     const laneHeight = H * .043;
     const padding = H * .006;
     const branding = get('branding').checked;
-    const rubric = branding && textSpec(W, H, 'Rubric', get('reelRubric').value, 'sans-serif');
+    const rubric = branding && textSpec(W, H, 'Rubric', get('reelRubric').value);
     const manualY = key => H * clamp(Number(get('reel' + key + 'Y').value), 0, 100) / 100;
     const bottomOf = (spec, y) => {
       if (!spec) return 0;
