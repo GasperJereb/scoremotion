@@ -1,5 +1,5 @@
 'use strict';
-importScripts('infinite-mp4.js', 'infinite-score-annotations.js?v=score-annotations-8','infinite-score-tint.js?v=played-note-color-1');
+importScripts('infinite-mp4.js', 'infinite-score-annotations.js?v=reel-headline-1','infinite-score-tint.js?v=played-note-color-1');
 let cv,ctx,logo,viewport,points,scoreAnnotations,startX,endX,fields,trackDuration,exportRun,manual=0,following=true,scoreIsPNG=true;
 const audio={currentTime:0},clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),$=k=>({value:String(fields[k]??''),checked:fields[k]===true}),num=k=>Number(fields[k]),duration=()=>trackDuration,animationRun=()=>exportRun;
 function isReel(){return ['9:16','shorts'].includes($('format').value)}
@@ -10,7 +10,30 @@ function geometry(atTime){const base=crop();if(!base)return null;const W=cv.widt
 const cueLayout=reel&&scoreAnnotations.length?ScoreAnnotations.reserve(g,ctx,$,reelTextSpec,metrics||($('branding').checked?reelMetrics(W,H):null),scoreAnnotations,exportRun):g;
 cueLayout.left=base.l+x*base.w-head/cueLayout.scale;
 return cueLayout}
-function reelTextSpec(W,H,k,value,font){value=String(value||'').trim();if(!$('reel'+k+'On').checked||!value)return null;let size=H*clamp(num('reel'+k+'Size'),.5,15)/100;const max=W*.77;ctx.save();ctx.font=size+'px '+font;const measured=ctx.measureText(value).width;if(measured>0){if(k==='Title'&&$('reelFitTitle').checked)size=Math.min(H*.075,size*max/measured);else if(measured>max)size*=max/measured}ctx.restore();return {size,value,font,height:size*1.12}}
+function headlineText(k){return $('reelHeadline').checked&&(k==='Title'||k==='Subtitle')}
+function reelTextSpec(W,H,k,value,font){
+ const headline=headlineText(k),bold=headline&&k==='Title';
+ if(k==='Composer'&&$('reelHeadline').checked)return null;
+ if(headline&&k==='Subtitle'){
+  const composer=$('reelComposerOn').checked?$('composer').value.trim():'';
+  const subtitle=$('reelSubtitleOn').checked?value.trim():'';
+  value=[composer,subtitle].filter(Boolean).join(' · ');
+ }else if(!$('reel'+k+'On').checked)return null;
+ value=String(value||'').trim();
+ if(!value)return null;
+ if(bold){value=value.toUpperCase();font='Arial, sans-serif'}
+ const weight=bold?'800 ':'',max=W*(headline ? .74 : .77);
+ let size=H*clamp(num('reel'+k+'Size'),.5,headline&&k==='Subtitle'?1.8:15)/100;
+ ctx.save();
+ ctx.font=weight+size+'px '+font;
+ const measured=ctx.measureText(value).width;
+ if(measured>0){
+  if(k==='Title'&&$('reelFitTitle').checked)size=Math.min(H*.075,size*max/measured);
+  else if(measured>max)size*=max/measured;
+ }
+ ctx.restore();
+ return {size,value,font,weight,height:size*1.12};
+}
 function siteThroughout(){return $('reelSiteThroughout').checked&&!!$('reelSiteText').value.trim()}
 function reelSiteSize(){return clamp(num('reelSiteSize'),.5,siteThroughout()?1.6:15)}
 function outroExtraText(){
@@ -24,7 +47,7 @@ function outroState(g){if(!g.reel||!animationRun()||!animationRun().outro?.enabl
 function outroLayout(g){const {W,H}=g,specs=[];for(const [k,v,f] of [['Composer',$('composer').value,'Georgia'],['Title',$('title').value,'Georgia'],['Subtitle',$('reelSubtitle').value,'Inter, sans-serif'],['Performer',$('reelPerformer').value,'sans-serif']]){const s=reelTextSpec(W,H,k,v,f);if(s)specs.push([k,s.height])}if(outroExtraText())specs.push(['Extra',H*.026]);const brandH=Math.max($('reelLogoOn').checked?H*num('reelLogoSize')/100:0,siteThroughout()?H*reelSiteSize()/100*1.12:0);if(brandH)specs.push(['Brand',brandH]);const gap=H*.015,total=specs.reduce((sum,v)=>sum+v[1],0)+Math.max(0,specs.length-1)*gap,scale=Math.min(1,H*.57/Math.max(1,total));let y=H*.445-total*scale/2;const positions={};for(const [k,h] of specs){positions[k]=y+h*scale/2;y+=(h+gap)*scale}return {positions,scale}}
 function outroY(g,k,y){const o=g.outro;if(!o)return y;const target=g.outroLayout.positions[['Logo','Site','Brand'].includes(k)?'Brand':k];return target===undefined?y:y+(target-y)*o.p}
 function reelEffect(g,k){if(!g.reel||!animationRun())return {alpha:1,rise:0};if(g.outro){if(k==='Score')return {alpha:g.outro.score,rise:0};return {alpha:k==='Rubric'?1-g.outro.p:1,rise:0}}const r=animationRun(),time=g.time??audio.currentTime,len=Math.max(.001,(r.visualEnd??r.end)-r.start),t=clamp(time-r.start,0,len),remain=len-t;let delay=0,fi=0,fo=0;if(k==='Score'){fi=num('reelScoreIn');fo=num('reelScoreOut')}else{if(!$('reelTextFade').checked)return {alpha:1,rise:0};const key=['Composer','Title','Subtitle'].includes(k)?k:'Brand';delay=num('reel'+key+'Delay');fi=num('reel'+key+'In');fo=num('reel'+key+'Out')}delay=clamp(delay,0,len*.25);fi=clamp(fi,0,len*.35);fo=clamp(fo,0,len*.4);const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)},intro=t<delay?0:fi?smooth((t-delay)/fi):1,outro=r.outro?.enabled?1:fo?smooth(remain/fo):1;return {alpha:Math.min(intro,outro),rise:k!=='Score'&&$('reelSoftRise').checked?g.H*.006*(1-intro):0}}
-function reelText(g,k,value,font,color){const {W,H}=g,s=reelTextSpec(W,H,k,value,font);if(!s)return;const e=reelEffect(g,k);ctx.save();ctx.globalAlpha*=e.alpha;ctx.translate(0,e.rise);const a=$('reel'+k+'Align').value;ctx.textAlign=a;ctx.textBaseline='middle';ctx.fillStyle=color;ctx.font=(s.size*(g.outro?1+(g.outroLayout.scale-1)*g.outro.p:1))+'px '+font;const x=a==='left'?W*.115:a==='right'?W*.885:W*.5,yy=reelAdaptiveY(g,k)??H*clamp(num('reel'+k+'Y'),0,100)/100;ctx.fillText(s.value,x+(W*.5-x)*(g.outro?.p||0),outroY(g,k,yy));ctx.restore()}
+function reelText(g,k,value,font,color){const {W,H}=g,s=reelTextSpec(W,H,k,value,font);if(!s)return;const e=reelEffect(g,k);ctx.save();ctx.globalAlpha*=e.alpha;ctx.translate(0,e.rise);const headline=headlineText(k),a=headline?'left':$('reel'+k+'Align').value;ctx.textAlign=a;ctx.textBaseline='middle';ctx.fillStyle=color;ctx.font=s.weight+(s.size*(g.outro?1+(g.outroLayout.scale-1)*g.outro.p:1))+'px '+s.font;const x=headline?W*.094:a==='left'?W*.115:a==='right'?W*.885:W*.5,yy=reelAdaptiveY(g,k)??H*clamp(num('reel'+k+'Y'),0,100)/100;ctx.fillText(s.value,headline?x:x+(W*.5-x)*(g.outro?.p||0),outroY(g,k,yy));ctx.restore()}
 function reelBrandRow(g){
  const {W,H}=g,persistent=siteThroughout(),label=$('reelSiteText').value.trim();
  const showSite=persistent||$('reelSiteOn').checked&&!!label,showLogo=$('reelLogoOn').checked&&logo.complete&&logo.naturalWidth;

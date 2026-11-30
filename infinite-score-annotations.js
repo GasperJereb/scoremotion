@@ -51,7 +51,7 @@ const ScoreAnnotations = (() => {
     const bottomOf = (spec, y) => {
       if (!spec) return 0;
       ctx.save();
-      ctx.font = spec.size + 'px ' + spec.font;
+      ctx.font = (spec.weight || '') + spec.size + 'px ' + spec.font;
       ctx.textBaseline = 'middle';
       const descent = ctx.measureText(spec.value).actualBoundingBoxDescent;
       ctx.restore();
