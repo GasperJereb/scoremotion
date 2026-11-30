@@ -16,3 +16,5 @@
 .export-settings[hidden]{display:none!important}
 
 #videoResult[hidden]{display:none!important}#videoResult{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}#videoDownload{text-decoration:none;display:inline-block}#videoPreview{display:block;max-width:100%;max-height:55vh;margin:12px auto;background:#1b1a18}
+
+.preview-timeline{margin-top:12px;display:grid;grid-template-columns:1fr auto;gap:4px 12px}.preview-timeline input{grid-column:1/-1;width:100%;margin:0}
