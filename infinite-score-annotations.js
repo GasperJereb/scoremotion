@@ -118,9 +118,9 @@ const ScoreAnnotations = (() => {
   function drawCue(ctx, g, lane, cue, scoreX, drawn, opacity, edges) {
     const { W, H } = g;
     const angle = cue.angle * Math.PI / 180;
-    const size = H * .019;
+    const size = H * .016;
     ctx.save();
-    ctx.font = cue.italic ? 'italic ' + size + 'px Georgia, serif' : size + 'px Inter, sans-serif';
+    ctx.font = (cue.italic ? 'italic ' : '') + size + 'px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const value = cue.text.trim();
