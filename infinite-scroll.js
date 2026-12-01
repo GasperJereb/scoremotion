@@ -26,6 +26,7 @@ function updateReelUI(){
  website.disabled=exporting;
 
  const tint=on&&$('reelPlayedTint').checked;
+ $('syncPlayheadHint').hidden=!tint;
  for(const key of ['showHead','reelDim','reelDimOpacity','reelDimWidth','reelFocus','reelFocusOpacity','reelFocusWidth','reelFocusBlur','reelFocusColor']){
   $(key).disabled=exporting||tint;
  }
@@ -156,7 +157,7 @@ $('cropReset').onclick=()=>{draftUndo.push({...draft});draftRedo=[];draft={left:
 sel.querySelectorAll('button[data-edge]').forEach(btn=>{btn.addEventListener('pointerdown',e=>{e.preventDefault();cedge={id:e.pointerId,edge:btn.dataset.edge,el:btn,before:{...draft}};btn.setPointerCapture(e.pointerId)});btn.addEventListener('pointermove',e=>{if(!cedge||cedge.id!==e.pointerId)return;const r=cc.getBoundingClientRect(),x=100*(viewX+(e.clientX-r.left)/r.width*viewW)/viewport.width,y=100*(e.clientY-r.top)/r.height,k=cedge.edge;if(k==='left')draft.left=clamp(x,0,draft.right-.001);if(k==='right')draft.right=clamp(x,draft.left+.001,100);if(k==='top')draft.top=clamp(y,0,draft.bottom-.1);if(k==='bottom')draft.bottom=clamp(y,draft.top+.1,100);cropOverlay()});for(const ev of ['pointerup','pointercancel','lostpointercapture'])btn.addEventListener(ev,()=>{if(cedge&&JSON.stringify(cedge.before)!==JSON.stringify(draft)){draftUndo.push(cedge.before);draftRedo=[];draftButtons()}cedge=null})});
 $('cropApply').onclick=()=>{if(!draft||!viewport)return;const old=crop(),g=geometry(),abs=x=>old.l+x*old.w;for(const k of ['left','right','top','bottom'])$(k).value=draft[k].toFixed(4);const now=crop();if(old&&now){const map=x=>clamp((abs(x)-now.l)/now.w,0,1);manual=map(g.x);startX=map(startX);endX=map(endX);points=points.map(p=>({t:p.t,x:map(p.x)}));following=false;updateEnds();drawMarks();$('position').value=Math.round(manual*100000);$('positionLabel').value=(manual*100).toFixed(3)+'%'}cd.close();invalidate();record();status.textContent='Crop applied. Original score unchanged.'};
 $('audioFile').onchange=()=>{const f=$('audioFile').files[0];if(!f)return;if(blobURL)URL.revokeObjectURL(blobURL);blobURL=URL.createObjectURL(f);audio.src=blobURL;soundFile=f;mediaRevision++;points=[];drawMarks();resetHistory();projectUI()};
-function drawMarks(){$('marks').replaceChildren();points.forEach((p,i)=>{const tr=document.createElement('tr');for(const v of [p.t.toFixed(3),(p.x*100).toFixed(3)]){const td=document.createElement('td');td.textContent=v;tr.append(td)}const td=document.createElement('td'),b=document.createElement('button');b.textContent='Remove';b.onclick=()=>{flush();points.splice(i,1);drawMarks();record();request()};td.append(b);tr.append(td);$('marks').append(tr)})}
+function drawMarks(){$('syncFeedback').textContent='';$('syncPointsTable').hidden=!points.length;$('marks').replaceChildren();points.forEach((p,i)=>{const tr=document.createElement('tr');for(const v of [p.t.toFixed(3),(p.x*100).toFixed(3)]){const td=document.createElement('td');td.textContent=v;tr.append(td)}const td=document.createElement('td'),b=document.createElement('button');b.textContent='Remove';b.className='crop-secondary';b.setAttribute('aria-label','Remove sync point at '+p.t.toFixed(3)+' seconds');b.onclick=()=>{flush();points.splice(i,1);drawMarks();record();request()};td.append(b);tr.append(td);$('marks').append(tr)})}
 let drag=null;
 function moveTo(x){if(exporting)return;audio.pause();if(previewRun)clearLivePreview('');previewTime=null;following=false;manual=clamp(x,0,1);$('position').value=Math.round(manual*100000);$('positionLabel').value=(manual*100).toFixed(3)+'%';request()}
 function nudge(px){const g=geometry();if(g)moveTo(g.x+px*cv.width/Math.max(1,cv.getBoundingClientRect().width)/(g.base.w*g.scale))}
@@ -167,13 +168,54 @@ for(const type of ['pointerup','pointercancel','lostpointercapture'])cv.addEvent
 cv.addEventListener('wheel',e=>{if(!page||exporting)return;e.preventDefault();if(e.ctrlKey){const k=isReel()?reelZoomId():'zoom';$(k).value=clamp(num(k)+(e.deltaY<0?2:-2),+$(k).min,+$(k).max);clearTimeout(historyTimer);historyTimer=setTimeout(record,250);invalidate()}else nudge((Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY)*(e.deltaMode===1?16:e.deltaMode===2?cv.clientWidth:1))},{passive:false});
 cv.addEventListener('keydown',e=>{if(!page||exporting||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();nudge((e.key==='ArrowRight'?1:-1)*(e.shiftKey?80:8))});
 $('position').oninput=()=>moveTo(num('position')/100000);
-$('setStart').onclick=()=>{if(!page||exporting)return;flush();startX=geometry().x;updateEnds();record();request()};
-$('setEnd').onclick=()=>{if(!page||exporting)return;flush();endX=geometry().x;updateEnds();record();request()};
-$('resetEnds').onclick=()=>{if(exporting)return;flush();startX=0;endX=1;updateEnds();record();request()};
+function syncTarget(){
+ const t=audio.currentTime,d=duration();
+ if(d&&t===0)return 'start';
+ if(d&&t>=d)return 'end';
+ return 'point';
+}
+function updateSyncAction(){
+ const target=syncTarget(),button=$('mark');
+ const label=target==='start'?'Set start position':target==='end'?'Set end position':'Add sync point';
+ if(button.textContent!==label)button.textContent=label;
+ button.disabled=!page||!duration()||exporting||projectBusy;
+}
+function setEndpoint(target){
+ if(!page||exporting||projectBusy)return;
+ const layout=geometry();
+ if(!layout)return;
+ flush();
+ if(target==='start')startX=layout.x;
+ else endX=layout.x;
+ updateEnds();
+ record();
+ request();
+ $('syncFeedback').textContent=target==='start'?'Start position saved.':'End position saved.';
+}
+$('setStart').onclick=()=>setEndpoint('start');
+$('setEnd').onclick=()=>setEndpoint('end');
+$('resetEnds').onclick=()=>{if(exporting)return;flush();startX=0;endX=1;updateEnds();record();request();$('syncFeedback').textContent='Start and end positions reset.'};
 function updateEnds(){$('ends').textContent='Start: '+(startX*100).toFixed(3)+'% · End: '+(endX*100).toFixed(3)+'%'}
-$('follow').onclick=()=>{following=true;request()};$('mark').onclick=()=>{if(!page||!duration())return;const t=audio.currentTime;if(t<=0||t>=duration()){status.textContent='Add points inside the audio duration.';return}flush();const x=following?position(t):manual;points=points.filter(p=>Math.abs(p.t-t)>.025);points.push({t,x});points.sort((a,b)=>a.t-b.t);drawMarks();record();status.textContent='Sync point added.'};$('clear').onclick=()=>{flush();points=[];drawMarks();record();request()};function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
+$('follow').onclick=()=>{following=true;request()};
+$('mark').onclick=()=>{
+ if(!page||!duration()||exporting||projectBusy)return;
+ if(previewRun)stopLivePreview();
+ else audio.pause();
+ const target=syncTarget();
+ if(target!=='point'){setEndpoint(target);return}
+ const t=audio.currentTime,x=following?position(t):manual;
+ flush();
+ points=points.filter(p=>Math.abs(p.t-t)>.025);
+ points.push({t,x});
+ points.sort((a,b)=>a.t-b.t);
+ drawMarks();
+ record();
+ $('syncFeedback').textContent='Sync point saved at '+t.toFixed(2)+' s.';
+};
+$('clear').onclick=()=>{flush();points=[];drawMarks();record();request();$('syncFeedback').textContent='Sync points cleared.'};
+function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),3000)}
 $('save').onclick=()=>download(new Blob([JSON.stringify({points,startX,endX},null,2)],{type:'application/json'}),'scroll-points.json');$('load').onchange=async()=>{try{const j=JSON.parse(await $('load').files[0].text());if(!Array.isArray(j.points)||j.points.some(p=>!Number.isFinite(p.t)||!Number.isFinite(p.x)||p.t<=0||p.x<0||p.x>1))throw Error('Invalid points');flush();startX=Number.isFinite(j.startX)?clamp(j.startX,0,1):0;endX=Number.isFinite(j.endX)?clamp(j.endX,0,1):1;updateEnds();points=j.points.sort((a,b)=>a.t-b.t).filter((p,i,a)=>!i||p.t>a[i-1].t);drawMarks();record();request()}catch(e){status.textContent=e.message}};
-$('format').onchange=()=>{resizeVideo();invalidate()};for(const id of ['left','right','top','bottom','zoom','head'])$(id).onchange=invalidate;for(const id of ['title','composer','branding','showHead'])$(id).oninput=request;audio.onplay=()=>{previewTime=null;following=true;request()};audio.ontimeupdate=()=>{if(following)request();checkExportEnd()};function tick(){if(!audio.paused&&following)request();checkLivePreview();checkExportEnd();requestAnimationFrame(tick)}requestAnimationFrame(tick);
+$('format').onchange=()=>{resizeVideo();invalidate()};for(const id of ['left','right','top','bottom','zoom','head'])$(id).onchange=invalidate;for(const id of ['title','composer','branding','showHead'])$(id).oninput=request;audio.onplay=()=>{previewTime=null;following=true;request()};audio.ontimeupdate=()=>{updateSyncAction();if(following)request();checkExportEnd()};function tick(){if(!audio.paused&&following)request();checkLivePreview();checkExportEnd();requestAnimationFrame(tick)}requestAnimationFrame(tick);
 function checkExportEnd(){if(!exporting||!exportRun||exportRun.offline||!exportRun.started)return;const r=exportRun;if(r.outroClock!=null){const elapsed=(performance.now()-r.outroClock)/1000;$('exportProgress').value=clamp((r.end-r.start+elapsed)/(r.end-r.start+r.outro.extension),0,1);if(elapsed>=r.outro.extension&&!r.finishing){r.finishing=true;render(r.end+r.outro.extension).then(()=>stopExport(false),()=>stopExport(false))}else if(!r.finishing)request();return}const t=audio.currentTime;$('exportProgress').value=clamp((t-r.start)/(r.end-r.start+r.outro.extension),0,1);if(t>=r.end||audio.ended){if(r.outro.extension>0){audio.pause();r.outroClock=performance.now();request()}else stopExport(false)}}
 function lockExport(on){$('livePreview').disabled=on;$('stopPreview').disabled=on||!previewRun;for(const k of ['pdf','audioFile','title','composer','format','zoom','head','showHead','branding','left','right','top','bottom','detect','visualCrop','position','follow','setStart','setEnd','resetEnds','mark','clear','save','load','fps','quality','container','safeZones','clipEnabled','clipReset','fadeIn','fadeOut'])$(k).disabled=on;for(const b of $('marks').querySelectorAll('button'))b.disabled=on;$('export').disabled=on;$('cancel').disabled=!on;$('previewTimeline').disabled=on||!previewTiming();historyButtons();projectUI();updateExportUI();updateReelUI()}
 function seekAudio(t){return new Promise((resolve,reject)=>{if(Math.abs(audio.currentTime-t)<.0005&&!audio.seeking){resolve();return}let timer;const done=()=>{clearTimeout(timer);audio.removeEventListener('seeked',done);resolve()};audio.addEventListener('seeked',done);timer=setTimeout(()=>{audio.removeEventListener('seeked',done);reject(Error('Audio seek timed out'))},10000);audio.currentTime=t})}
@@ -228,7 +270,7 @@ const projectMagic='SCMOT001',projectEncoder=new TextEncoder(),projectDecoder=ne
 const reelIntroRevision=3;
 function signature(){return JSON.stringify({state:snapshot(),mediaRevision})}
 function projectDirty(){return !!(pdfFile||soundFile)&&signature()!==projectSaved}
-function projectUI(){if(previewRun&&projectBusy)stopLivePreview();const link=$('projectDownload');if(link.dataset.signature&&link.dataset.signature!==signature()){link.hidden=true;if(link.dataset.url)URL.revokeObjectURL(link.dataset.url);delete link.dataset.url;delete link.dataset.signature;link.removeAttribute('href')}const ready=!!pdfFile&&!projectBusy&&!exporting;$('saveProject').disabled=!ready;$('openProject').disabled=projectBusy||exporting;$('scoreAnnotationControls').disabled=projectBusy||exporting;$('addScoreAnnotation').disabled=!pdfFile||!duration();$('projectStatus').textContent=projectBusy?'Working…':!pdfFile?'No project':projectDirty()?($('projectDownload').dataset.signature===signature()?'Download requested · verify file':'Unsaved changes'):'Project saved'}
+function projectUI(){updateSyncAction();if(previewRun&&projectBusy)stopLivePreview();const link=$('projectDownload');if(link.dataset.signature&&link.dataset.signature!==signature()){link.hidden=true;if(link.dataset.url)URL.revokeObjectURL(link.dataset.url);delete link.dataset.url;delete link.dataset.signature;link.removeAttribute('href')}const ready=!!pdfFile&&!projectBusy&&!exporting;$('saveProject').disabled=!ready;$('openProject').disabled=projectBusy||exporting;$('scoreAnnotationControls').disabled=projectBusy||exporting;$('addScoreAnnotation').disabled=!pdfFile||!duration();$('projectStatus').textContent=projectBusy?'Working…':!pdfFile?'No project':projectDirty()?($('projectDownload').dataset.signature===signature()?'Download requested · verify file':'Unsaved changes'):'Project saved'}
 function scoreFilenameTitle(){return (pdfFile?.name||'').replace(/\.(pdf|png)$/i,'').replace(/[_]+/g,' ').trim()}
 function projectName(){return (($('title').value.trim()||pdfFile?.name.replace(/\.(pdf|png)$/i,'')||'ScoreMotion').replace(/[\\/:*?"<>|]+/g,'-').slice(0,120)||'ScoreMotion')+'.scoremotion'}
 function packProject(){const state=snapshot(),manifest={version:1,reelIntroRevision,state,position:geometry()?.x??manual,time:audio.currentTime||0,pdf:{name:pdfFile.name,size:pdfFile.size,type:scoreIsPNG?'image/png':'application/pdf'},audio:soundFile?{name:soundFile.name,size:soundFile.size,type:soundFile.type}:null};const m=projectEncoder.encode(JSON.stringify(manifest)),head=new Uint8Array(12);head.set(projectEncoder.encode(projectMagic));new DataView(head.buffer).setUint32(8,m.length,true);return new Blob([head,m,pdfFile,...(soundFile?[soundFile]:[])],{type:'application/octet-stream'})}
@@ -352,7 +394,7 @@ function stopLivePreview(message='Preview paused.'){
 }
 
 audio.addEventListener('loadstart',()=>{internalAudioTime=null;previewTime=null;request()});
-audio.addEventListener('seeked',()=>{internalAudioTime=null});
+audio.addEventListener('seeked',()=>{internalAudioTime=null;updateSyncAction()});
 audio.addEventListener('seeking',()=>{
  if(exporting||projectBusy||audio.currentTime===internalAudioTime)return;
  previewTime=null;
@@ -379,6 +421,7 @@ $('previewTimeline').oninput=()=>{
  previewTime=time;
  // The canvas can show the silent closing card beyond the last audio sample.
  seekPreviewAudio(Math.min(time,timing.end));
+ updateSyncAction();
  request();
 };
 function finishLivePreview(r){

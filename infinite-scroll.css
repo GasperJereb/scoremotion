@@ -24,3 +24,11 @@
 .score-annotation .annotation-show{display:grid;place-items:center;min-width:40px;min-height:40px;padding:0}.annotation-show svg{display:block;width:19px;height:19px}.annotation-show:hover{background:var(--paper)}
 
 .reel-item .reel-field-name{min-width:120px;color:var(--muted)}
+
+.sync summary{color:var(--green);cursor:pointer}
+.sync-options{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}
+.sync-options[open] summary{margin-bottom:10px}
+.sync-options .buttons{margin-top:8px}
+#syncFeedback{color:var(--muted);align-self:center}
+#syncPointsTable{margin-top:10px}
+#syncPointsTable th:last-child,#syncPointsTable td:last-child{text-align:right}
