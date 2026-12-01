@@ -5,6 +5,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
  const num=id=>Number($(id).value);
 
  const reelFontFamily=ReelTypography.family;
+ const dotRadius=H=>Math.max(3,H*.0035);
  const reelTextFields={
   Composer:['composer','#332F29'],
   Title:['title','#2A2621'],
@@ -61,7 +62,8 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   const header=['Composer','Title','Subtitle'].filter(key=>specs[key]);
   const lineGap=H*.008;
   const upper=H*clamp(num('reelUpperGap'),0,8)/100;
-  const lower=H*clamp(num('reelLowerGap'),0,8)/100;
+  const lower=Math.max(H*clamp(num('reelLowerGap'),0,8)/100,
+   H*.009+2*dotRadius(H));
   const stacked=$('reelBrandRow').checked||siteThroughout();
   const brandH=reelBrandSpec(H,reelSiteDuringPlayback(),stacked).height;
   const performer=specs.Performer?.height||0;
@@ -408,9 +410,18 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   }
   ScoreAnnotations.draw(ctx,g,positionAtTime,scoreFx.alpha,scoreEdges);
 
-  if(!tintPlayed&&$('showHead').checked){
+  if(g.reel){
+   const radius=dotRadius(H);
    ctx.save();
-   ctx.globalAlpha=scoreFx.alpha*(g.reel ? .45 : 1);
+   ctx.globalAlpha=scoreFx.alpha;
+   ctx.fillStyle='#2f6f58';
+   ctx.beginPath();
+   ctx.arc(head,y+g.rows*band+(g.rows-1)*g.gap+H*.005+radius,radius,0,Math.PI*2);
+   ctx.fill();
+   ctx.restore();
+  }else if($('showHead').checked){
+   ctx.save();
+   ctx.globalAlpha=scoreFx.alpha;
    ctx.strokeStyle='#00522c';
    ctx.lineWidth=2;
    ctx.beginPath();
