@@ -1,5 +1,5 @@
 'use strict';
-importScripts('infinite-mp4.js', 'infinite-score-annotations.js?v=reel-type-1','infinite-score-tint.js?v=played-note-color-1', 'infinite-renderer.js?v=reel-cleanup-1');
+importScripts('infinite-mp4.js', 'infinite-score-annotations.js?v=reel-header-gap-1','infinite-score-tint.js?v=played-note-color-1', 'infinite-renderer.js?v=reel-cleanup-1');
 let cv,ctx,logo,viewport,points,scoreAnnotations,startX,endX,fields,trackDuration,exportRun,manual=0,renderer;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),$=k=>({value:String(fields[k]??''),checked:fields[k]===true}),num=k=>Number(fields[k]),duration=()=>trackDuration;
 function isReel(){return ['9:16','shorts'].includes($('format').value)}

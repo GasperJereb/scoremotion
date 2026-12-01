@@ -48,15 +48,15 @@ const ScoreAnnotations = (() => {
     const branding = get('branding').checked;
     const rubric = branding && textSpec(W, H, 'Rubric', get('reelRubric').value);
     const manualY = key => H * clamp(Number(get('reel' + key + 'Y').value), 0, 100) / 100;
-    const bottomOf = (spec, y) => {
-      if (!spec) return 0;
+    const textDescent = spec => {
       ctx.save();
       ctx.font = (spec.weight || '') + spec.size + 'px ' + spec.font;
       ctx.textBaseline = 'middle';
       const descent = ctx.measureText(spec.value).actualBoundingBoxDescent;
       ctx.restore();
-      return y + Math.max(spec.height / 2, descent) + padding;
+      return descent;
     };
+    const bottomOf = (spec, y) => spec ? y + Math.max(spec.height / 2, textDescent(spec)) + padding : 0;
     const rubricBottom = bottomOf(rubric, manualY('Rubric'));
     const headerBottom = Math.max(0, ...headerFields.map(key => bottomOf(metrics?.specs[key], manualY(key))));
     const stackHeader = !!(metrics?.header.length && (g.adaptive || headerBottom > g.y - laneHeight));
@@ -70,21 +70,33 @@ const ScoreAnnotations = (() => {
     const y = clamp(g.y, minY, available - rows * band - gaps);
 
     let actualHeaderBottom = headerBottom;
+    let headerInkBottom = 0;
     if (stackHeader) {
       let rowTop = y - metrics.top - laneHeight;
       actualHeaderBottom = 0;
       for (const key of metrics.header) {
         const spec = metrics.specs[key];
-        actualHeaderBottom = Math.max(actualHeaderBottom, bottomOf(spec, rowTop + spec.height / 2));
+        const baseline = rowTop + spec.height / 2;
+        const descent = textDescent(spec);
+        actualHeaderBottom = Math.max(actualHeaderBottom, baseline + Math.max(spec.height / 2, descent) + padding);
+        headerInkBottom = Math.max(headerInkBottom, baseline + descent);
         rowTop += spec.height + metrics.lineGap;
       }
     }
     const top = Math.max(y - laneHeight + padding, actualHeaderBottom, rubricBottom);
+    const laneBottom = y - padding;
+    // Keep at least three quarters of the original lane for tall or tilted labels.
+    const maxLaneTop = top + Math.max(0, laneBottom - top) / 4;
+    const rise = get('reelTextFade').checked && get('reelSoftRise').checked ? H * .006 : 0;
+    const headerLimit = headerInkBottom + padding + rise;
+    const headerDrop = stackHeader && g.adaptive
+      ? clamp(maxLaneTop - headerLimit, 0, H * .027)
+      : 0;
     return {
       ...g, band, y, scale: band / g.c.h, metrics,
       annotationHeader: stackHeader,
-      annotationSpace: laneHeight,
-      annotationLane: { top, bottom: y - padding, cues }
+      annotationSpace: laneHeight - headerDrop,
+      annotationLane: { top: headerDrop ? Math.max(top, headerLimit + headerDrop) : top, bottom: laneBottom, cues }
     };
   }
 
