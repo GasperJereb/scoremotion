@@ -18,23 +18,23 @@ const ScoreAnnotations = (() => {
     return { ink, width, height, scale };
   }
 
-  function scoreTop(g, left, right) {
-    if (!g.annotationInk) return g.y;
+  function scoreTopInset(g, left, right) {
+    if (!g.annotationInk) return 0;
     const { ink, width, height, scale } = g.annotationInk;
-    const sourceLeft = Math.max(g.c.l, g.left + left / g.scale);
-    const sourceRight = Math.min(g.c.r, g.left + right / g.scale);
+    const sourceLeft = Math.max(g.c.l, left);
+    const sourceRight = Math.min(g.c.r, right);
     const firstColumn = Math.max(0, Math.floor(sourceLeft * scale));
     const lastColumn = Math.min(width, Math.ceil(sourceRight * scale));
     const firstRow = Math.max(0, Math.floor(g.c.t * scale));
     const lastRow = Math.min(height, Math.ceil(g.c.b * scale));
-    if (firstColumn >= lastColumn) return g.y;
+    if (firstColumn >= lastColumn) return 0;
     for (let row = firstRow; row < lastRow; row++) {
       const start = row * width + firstColumn;
       if (ink.subarray(start, row * width + lastColumn).includes(1)) {
-        return g.y + Math.max(0, row / scale - g.c.t) * g.scale;
+        return Math.max(0, row / scale - g.c.t) * g.scale;
       }
     }
-    return g.y;
+    return 0;
   }
 
   function reserve(g, ctx, get, textSpec, metrics, annotations, bounds) {
@@ -109,11 +109,11 @@ const ScoreAnnotations = (() => {
     for (const cue of lane.cues) {
       const scoreX = cue.scoreX ?? (g.base.l + positionAtTime(cue.time) * g.base.w);
       const x = (scoreX - g.left) * g.scale;
-      if (scoreX >= g.c.l && scoreX <= g.c.r && x > -maxOverhang && x < W + maxOverhang) visible.push({ cue, x });
+      if (scoreX >= g.c.l && scoreX <= g.c.r && x > -maxOverhang && x < W + maxOverhang) visible.push({ cue, scoreX, x });
     }
     visible.sort((a, b) => Math.abs(a.x - g.head) - Math.abs(b.x - g.head) || b.cue.time - a.cue.time);
     const drawn = [];
-    for (const { cue, x } of visible) drawCue(ctx, g, lane, cue, x, drawn, opacity, edges);
+    for (const entry of visible) drawCue(ctx, g, lane, entry, drawn, opacity, edges);
   }
 
   function edgeInk(ctx, W, x, angle, scale, edges) {
@@ -127,8 +127,9 @@ const ScoreAnnotations = (() => {
     return gradient;
   }
 
-  function drawCue(ctx, g, lane, cue, scoreX, drawn, opacity, edges) {
+  function drawCue(ctx, g, lane, { cue, scoreX, x: anchor }, drawn, opacity, edges) {
     const { W, H } = g;
+    const tilted = cue.angle !== 0;
     const angle = cue.angle * Math.PI / 180;
     const size = H * .016;
     ctx.save();
@@ -143,14 +144,25 @@ const ScoreAnnotations = (() => {
     const halfRotatedWidth = cos * halfWidth + sin * halfHeight;
     const rotatedAscent = sin * halfWidth + cos * text.actualBoundingBoxAscent;
     const rotatedDescent = sin * halfWidth + cos * text.actualBoundingBoxDescent;
-    const scale = Math.min(1, W * maxWidth / (2 * halfRotatedWidth),
-      (lane.bottom - lane.top) / (rotatedAscent + rotatedDescent));
+    const rotatedHeight = rotatedAscent + rotatedDescent;
+    const widthScale = Math.min(1, W * maxWidth / (2 * halfRotatedWidth));
+    const laneScale = Math.min(widthScale, (lane.bottom - lane.top) / rotatedHeight);
+    const preferredWidth = halfRotatedWidth * (tilted ? widthScale : laneScale);
+    const extendsRight = g.head + 2 * preferredWidth <= W * .84;
+    const bottomForWidth = width => {
+      const span = 2 * width / g.scale, padding = H * .004 / g.scale;
+      const left = scoreX - (extendsRight ? 0 : span) - padding;
+      const right = scoreX + (extendsRight ? span : 0) + padding;
+      return lane.bottom + scoreTopInset(g, left, right);
+    };
+    // Measure against the notation at this anchor so the font size stays steady while scrolling.
+    const preferredBottom = bottomForWidth(preferredWidth);
+    const scale = tilted ? Math.min(widthScale, (preferredBottom - lane.top) / rotatedHeight) : laneScale;
     const width = halfRotatedWidth * scale, ascent = rotatedAscent * scale, descent = rotatedDescent * scale;
-    const offset = g.head + 2 * width <= W * .84 ? width : -width;
-    const x = scoreX + offset;
-    const top = scoreTop(g, x - width - H * .004, x + width + H * .004);
+    const x = anchor + (extendsRight ? width : -width);
+    const bottom = tilted && scale < widthScale ? Math.max(preferredBottom, bottomForWidth(width)) : preferredBottom;
     const highest = lane.top + ascent;
-    const lowest = Math.max(highest, lane.bottom + top - g.y - descent);
+    const lowest = Math.max(highest, bottom - descent);
     const y = lowest - (lowest - highest) * cue.height / 100;
     const box = { left: Math.max(0, x - width), right: Math.min(W, x + width), top: y - ascent, bottom: y + descent };
     const gap = H * .003;
