@@ -11,14 +11,18 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   Subtitle:['reelSubtitle','#6f6a62'],
   Performer:['reelPerformer','#6f6a62']
  };
+ const introGroups=['Title','Composer','Subtitle','Brand','Performer'];
  function headlineText(k){return $('reelHeadline').checked&&(k==='Title'||k==='Subtitle')}
  function reelTextSpec(W,H,k,value){
   const headline=headlineText(k),caps=headline&&k==='Title';
+  let byline=null;
   if(k==='Composer'&&$('reelHeadline').checked)return null;
   if(headline&&k==='Subtitle'){
    const composer=$('reelComposerOn').checked?$('composer').value.trim():'';
    const subtitle=$('reelSubtitleOn').checked?value.trim():'';
-   value=[composer,subtitle].filter(Boolean).join(' · ');
+   const detail=composer&&subtitle?' · '+subtitle:subtitle;
+   byline={composer,detail};
+   value=composer+detail;
   }else if(!$('reel'+k+'On').checked)return null;
   value=String(value||'').trim();
   if(!value)return null;
@@ -33,7 +37,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
    else if(measured>max)size*=max/measured;
   }
   ctx.restore();
-  return {size,value,font:reelFontFamily,weight,height:size*1.12};
+  return {size,value,font:reelFontFamily,weight,height:size*1.12,byline};
  }
  function siteThroughout(){return $('reelSiteThroughout').checked&&!!$('reelSiteText').value.trim()}
  function reelSiteDuringPlayback(){return siteThroughout()||$('reelSiteOn').checked&&!!$('reelSiteText').value.trim()}
@@ -105,6 +109,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
 
  function outroLayout(g){
   const {W,H}=g,specs=[];
+  // Keep the other closing elements in place as the performer credit fades out.
   for(const [k,[field]] of Object.entries(reelTextFields)){
    const spec=reelTextSpec(W,H,k,$(field).value);
    if(spec)specs.push([k,spec.height]);
@@ -127,7 +132,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
  function reelEffect(g,key){
   if(!g.reel||!g.run)return {alpha:1,rise:0};
   if(g.outro){
-   if(key==='Score')return {alpha:g.outro.score,rise:0};
+   if(key==='Score'||key==='Performer')return {alpha:g.outro.score,rise:0};
    return {alpha:key==='Rubric'?1-g.outro.p:1,rise:0};
   }
   const run=g.run;
@@ -139,12 +144,14 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
    fadeOut=num('reelScoreOut');
   }else{
    if(!$('reelTextFade').checked)return {alpha:1,rise:0};
-   const group=['Composer','Title','Subtitle'].includes(key)?key:'Brand';
-   delay=num('reel'+group+'Delay');
-   fadeIn=num('reel'+group+'In');
+   const group=introGroups.includes(key)?key:'Brand';
+   const musicLength=run.end-run.start;
+   const lastDelay=Math.max(.001,...introGroups.map(name=>num('reel'+name+'Delay')));
+   // Short excerpts speed up the whole sequence while preserving the gaps between entries.
+   delay=num('reel'+group+'Delay')*Math.min(1,musicLength*.45/lastDelay);
+   fadeIn=clamp(num('reel'+group+'In'),0,musicLength*.35);
    fadeOut=num('reel'+group+'Out');
   }
-  delay=clamp(delay,0,length*.25);
   fadeIn=clamp(fadeIn,0,length*.35);
   fadeOut=clamp(fadeOut,0,length*.4);
   const intro=elapsed<delay?0:fadeIn?smooth((elapsed-delay)/fadeIn):1;
@@ -156,20 +163,36 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
  function reelText(g,key,value,color){
   const {W,H}=g,spec=reelTextSpec(W,H,key,value);
   if(!spec)return;
-  const effect=reelEffect(g,key);
+  const effect=reelEffect(g,spec.byline&&!spec.byline.detail?'Composer':key);
   const align=headlineText(key)?'center':$('reel'+key+'Align').value;
   const p=g.outro?.p||0;
   const scale=g.outro?1+(g.outroLayout.scale-1)*p:1;
   const x=align==='left'?W*.115:align==='right'?W*.885:W*.5;
   const y=reelAdaptiveY(g,key)??H*clamp(num('reel'+key+'Y'),0,100)/100;
   ctx.save();
-  ctx.globalAlpha*=effect.alpha;
-  ctx.translate(0,effect.rise);
   ctx.textAlign=align;
   ctx.textBaseline='middle';
   ctx.fillStyle=color;
   ctx.font=spec.weight+spec.size*scale+'px '+spec.font;
-  ctx.fillText(spec.value,x+(W*.5-x)*p,outroY(g,key,y));
+  const center=x+(W*.5-x)*p,baseline=outroY(g,key,y);
+  const baseAlpha=ctx.globalAlpha;
+  const paint=(text,at,fx)=>{
+   if(fx.alpha<=0)return;
+   ctx.globalAlpha=baseAlpha*fx.alpha;
+   ctx.fillText(text,at,baseline+fx.rise);
+  };
+  if(spec.byline?.composer&&spec.byline.detail&&!g.outro){
+   const composerEffect=reelEffect(g,'Composer');
+   if(composerEffect.alpha!==effect.alpha||composerEffect.rise!==effect.rise){
+    const width=ctx.measureText(spec.value).width,detailWidth=ctx.measureText(spec.byline.detail).width;
+    ctx.textAlign='left';
+    paint(spec.byline.composer,center-width/2,composerEffect);
+    paint(spec.byline.detail,center+width/2-detailWidth,effect);
+    ctx.restore();
+    return;
+   }
+  }
+  paint(spec.value,center,effect);
   ctx.restore();
  }
 
@@ -189,7 +212,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
    ctx.drawImage(logo,(W-w)/2,y-(h+(siteH+gap)*scale*sitePresence)/2,w,h);
   }
   if(showSite){
-   ctx.globalAlpha=alpha*(persistent?1:e.alpha*sitePresence);
+   ctx.globalAlpha=alpha*e.alpha*sitePresence;
    ctx.font=Math.round(siteSize*scale)+'px '+reelFontFamily;
    ctx.textAlign='center';ctx.textBaseline='middle';
    ctx.fillStyle=persistent?'#2F6F58':'#00522c';
