@@ -4,7 +4,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
  const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
  const num=id=>Number($(id).value);
 
- const reelFontFamily='Arial, sans-serif';
+ const reelFontFamily=ReelTypography.family;
  const reelTextFields={
   Composer:['composer','#332F29'],
   Title:['title','#2A2621'],
@@ -13,7 +13,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
  };
  function headlineText(k){return $('reelHeadline').checked&&(k==='Title'||k==='Subtitle')}
  function reelTextSpec(W,H,k,value){
-  const headline=headlineText(k),bold=headline&&k==='Title';
+  const headline=headlineText(k),caps=headline&&k==='Title';
   if(k==='Composer'&&$('reelHeadline').checked)return null;
   if(headline&&k==='Subtitle'){
    const composer=$('reelComposerOn').checked?$('composer').value.trim():'';
@@ -22,8 +22,8 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   }else if(!$('reel'+k+'On').checked)return null;
   value=String(value||'').trim();
   if(!value)return null;
-  if(bold)value=value.toUpperCase();
-  const weight=bold?'800 ':'',max=W*(headline ? .74 : .77);
+  if(caps)value=value.toUpperCase();
+  const weight=caps?'500 ':'',max=W*(headline ? .74 : .77);
   let size=H*clamp(num('reel'+k+'Size'),.5,headline&&k==='Subtitle'?1.8:15)/100;
   ctx.save();
   ctx.font=weight+size+'px '+reelFontFamily;

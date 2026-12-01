@@ -133,7 +133,7 @@ const ScoreAnnotations = (() => {
     const angle = cue.angle * Math.PI / 180;
     const size = H * .016;
     ctx.save();
-    ctx.font = (cue.italic ? 'italic ' : '') + size + 'px Arial, sans-serif';
+    ctx.font = (cue.italic ? 'italic ' : '') + size + 'px ' + ReelTypography.family;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const value = cue.text.trim();
