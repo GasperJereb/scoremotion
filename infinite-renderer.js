@@ -5,7 +5,6 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
  const num=id=>Number($(id).value);
 
  const reelFontFamily=ReelTypography.family;
- const dotRadius=H=>Math.max(3,H*.0035);
  const reelTextFields={
   Composer:['composer','#332F29'],
   Title:['title','#2A2621'],
@@ -62,8 +61,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   const header=['Composer','Title','Subtitle'].filter(key=>specs[key]);
   const lineGap=H*.008;
   const upper=H*clamp(num('reelUpperGap'),0,8)/100;
-  const lower=Math.max(H*clamp(num('reelLowerGap'),0,8)/100,
-   H*.009+2*dotRadius(H));
+  const lower=H*clamp(num('reelLowerGap'),0,8)/100;
   const stacked=$('reelBrandRow').checked||siteThroughout();
   const brandH=reelBrandSpec(H,reelSiteDuringPlayback(),stacked).height;
   const performer=specs.Performer?.height||0;
@@ -293,6 +291,22 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   ctx.restore();
  }
 
+ function shadeScoreSides(g){
+  const {W,y,rows,band,gap}=g;
+  const height=rows*band+(rows-1)*gap;
+  const shade=ctx.createLinearGradient(0,0,W,0);
+  for(const [x,opacity] of [[0,.56],[.12,.48],[.25,.28],[.37,.07],[.44,0],
+                           [.56,0],[.63,.07],[.75,.28],[.88,.48],[1,.56]]){
+   shade.addColorStop(x,'rgba(0,0,0,'+opacity+')');
+  }
+  const layer=scoreBackgroundLayer(W,height,y,g),mask=layer.getContext('2d');
+  mask.globalCompositeOperation='destination-in';
+  mask.fillStyle=shade;
+  mask.fillRect(0,0,W,layer.height);
+  mask.globalCompositeOperation='source-over';
+  ctx.drawImage(layer,0,y,W,height);
+ }
+
  function drawOutroExtra(g){
   if(!g.outro||!g.outroLayout.positions.Extra)return;
   const text=outroExtraText();
@@ -365,11 +379,13 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   ctx.fillRect(0,0,W,H);
 
   const scoreFx=reelEffect(g,'Score');
-  const tintPlayed=g.reel&&$('reelPlayedTint').checked;
+  const centeredFocus=g.reel&&$('reelCenteredFocus').checked;
+  const tintPlayed=g.reel&&!centeredFocus&&$('reelPlayedTint').checked;
   const fadeEdges=g.reel&&$('reelEdgeFade').checked;
-  const scoreEdges=fadeEdges
-   ? {left:clamp(num('reelEdgeLeft'),0,25)/100,right:clamp(num('reelEdgeRight'),0,25)/100}
-   : {left:0,right:0};
+  const edgeLeft=fadeEdges?clamp(num('reelEdgeLeft'),0,25)/100:0;
+  const edgeRight=fadeEdges?clamp(num('reelEdgeRight'),0,25)/100:0;
+  const symmetricEdge=(edgeLeft+edgeRight)/2;
+  const scoreEdges=centeredFocus?{left:symmetricEdge,right:symmetricEdge}:{left:edgeLeft,right:edgeRight};
   ctx.save();
   ctx.globalAlpha=scoreFx.alpha;
   for(let i=0;i<g.rows;i++){
@@ -392,7 +408,8 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   }
   ctx.restore();
 
-  if(!tintPlayed)scoreFocus(g,scoreFx.alpha);
+  if(centeredFocus)shadeScoreSides(g);
+  else if(!tintPlayed)scoreFocus(g,scoreFx.alpha);
   if(fadeEdges){
    const left=W*scoreEdges.left,right=W*scoreEdges.right;
    for(let i=0;i<g.rows;i++){
@@ -410,16 +427,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   }
   ScoreAnnotations.draw(ctx,g,positionAtTime,scoreFx.alpha,scoreEdges);
 
-  if(g.reel){
-   const radius=dotRadius(H);
-   ctx.save();
-   ctx.globalAlpha=scoreFx.alpha;
-   ctx.fillStyle='#2f6f58';
-   ctx.beginPath();
-   ctx.arc(head,y+g.rows*band+(g.rows-1)*g.gap+H*.005+radius,radius,0,Math.PI*2);
-   ctx.fill();
-   ctx.restore();
-  }else if($('showHead').checked){
+  if(!g.reel&&$('showHead').checked){
    ctx.save();
    ctx.globalAlpha=scoreFx.alpha;
    ctx.strokeStyle='#00522c';
