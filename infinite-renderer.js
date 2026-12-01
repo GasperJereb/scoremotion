@@ -148,7 +148,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
    const musicLength=run.end-run.start;
    const lastDelay=Math.max(.001,...introGroups.map(name=>num('reel'+name+'Delay')));
    // Short excerpts speed up the whole sequence while preserving the gaps between entries.
-   delay=num('reel'+group+'Delay')*Math.min(1,musicLength*.45/lastDelay);
+   delay=num('reel'+group+'Delay')*Math.min(1,musicLength*.52/lastDelay);
    fadeIn=clamp(num('reel'+group+'In'),0,musicLength*.35);
    fadeOut=num('reel'+group+'Out');
   }
