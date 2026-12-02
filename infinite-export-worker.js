@@ -2,7 +2,7 @@
 importScripts('infinite-mp4.js', 'infinite-reel-fonts.js?v=reel-typography-1', 'infinite-score-annotations.js?v=reel-typography-1','infinite-score-tint.js?v=played-note-color-1', 'infinite-renderer.js?v=center-focus-1');
 let cv,ctx,logo,viewport,points,scoreAnnotations,startX,endX,fields,trackDuration,exportRun,manual=0,renderer;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),$=k=>({value:String(fields[k]??''),checked:fields[k]===true}),num=k=>Number(fields[k]),duration=()=>trackDuration;
-function isReel(){return ['9:16','shorts'].includes($('format').value)}
+function isReel(){return fields.videoLayout==='reel'}
 function reelZoomId(){return $('reelMode').value==='tall'?'reelTallZoom':$('reelMode').value==='stacked'?'reelStackZoom':'reelZoom'}
 function crop(){if(!viewport)return null;const w=viewport.width,h=viewport.height,l=clamp(num('left'),0,99.9)*w/100,r=clamp(num('right'),.1,100)*w/100,t=clamp(num('top'),0,99)*h/100,b=clamp(num('bottom'),1,100)*h/100;return r>l&&b>t?{l,r,t,b,w:r-l,h:b-t}:null}
 function position(t){const d=duration();if(!d)return manual;const a=[{t:0,x:startX},...points.filter(p=>p.t>0&&p.t<d),{t:d,x:endX}];if(t<=0)return a[0].x;for(let i=1;i<a.length;i++)if(t<=a[i].t)return a[i-1].x+(a[i].x-a[i-1].x)*(t-a[i-1].t)/(a[i].t-a[i-1].t);return endX}
