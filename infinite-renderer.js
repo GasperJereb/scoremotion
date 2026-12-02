@@ -88,7 +88,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
 
  function reelBackground(g, target=ctx, offset=0){
   if(!$('branding').checked)return '#fff';
-  if(!g.reel||!$('reelGradient').checked)return '#f5efe5';
+  if(!$('reelGradient').checked)return '#f5efe5';
   const gradient=target.createLinearGradient(0,-offset,0,g.H-offset);
   gradient.addColorStop(0,'#FAF7F0');
   gradient.addColorStop(.45,'#F5EFE5');
@@ -101,7 +101,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
  }
 
  function outroState(g){
-  if(!g.reel||!g.run?.outro?.enabled||g.time<g.run.end)return null;
+  if(!g.run?.outro?.enabled||g.time<g.run.end)return null;
   const {move,fade}=g.run.outro,elapsed=g.time-g.run.end;
   const p=move?smooth(elapsed/move):1;
   return {p,score:fade?1-smooth(elapsed/fade):0,extra:smooth((p-.45)/.55)};
@@ -130,7 +130,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   return target===undefined?y:y+(target-y)*g.outro.p;
  }
  function reelEffect(g,key){
-  if(!g.reel||!g.run)return {alpha:1,rise:0};
+  if(!g.run)return {alpha:1,rise:0};
   if(g.outro){
    if(key==='Score'||key==='Performer')return {alpha:g.outro.score,rise:0};
    return {alpha:key==='Rubric'?1-g.outro.p:1,rise:0};
@@ -248,7 +248,7 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
  }
 
  function scoreFocus(g,alpha){
-  if(!g.reel||alpha<=0)return;
+  if(alpha<=0)return;
   const {W,head,y,band}=g;
   ctx.save();
   ctx.beginPath();
@@ -354,34 +354,17 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
   drawOutroExtra(g);
  }
 
- function drawLandscapeBranding({W,H,y,band}){
-  ctx.textBaseline='alphabetic';
-  ctx.fillStyle='#1b1a18';
-  ctx.textAlign='center';
-  ctx.font=Math.round(H*.045)+'px Georgia';
-  ctx.fillText($('title').value,W/2,y*.55,W*.9);
-  ctx.font=Math.round(H*.024)+'px Georgia';
-  ctx.fillText($('composer').value,W/2,y+band+(H-y-band)*.36,W*.8);
-  ctx.fillStyle='#00522c';
-  ctx.font=Math.round(H*.016)+'px sans-serif';
-  ctx.fillText('gasperjereb.com',W/2,H*.965);
-  if(logo.complete&&logo.naturalWidth){
-   const size=H*.055;
-   ctx.drawImage(logo,W-size-24,H-size-18,size,size);
-  }
- }
-
  function drawFrame(g,tiles,scoreIsPNG){
-  const {W,H,band,scale,head,c,y}=g,branded=$('branding').checked;
+  const {W,H,band,scale,c,y}=g,branded=$('branding').checked;
   g.outro=outroState(g);
   if(g.outro)g.outroLayout=outroLayout(g);
   ctx.fillStyle=reelBackground(g);
   ctx.fillRect(0,0,W,H);
 
   const scoreFx=reelEffect(g,'Score');
-  const centeredFocus=g.reel&&$('reelCenteredFocus').checked;
-  const tintPlayed=g.reel&&!centeredFocus&&$('reelPlayedTint').checked;
-  const fadeEdges=g.reel&&$('reelEdgeFade').checked;
+  const centeredFocus=$('reelCenteredFocus').checked;
+  const tintPlayed=!centeredFocus&&$('reelPlayedTint').checked;
+  const fadeEdges=$('reelEdgeFade').checked;
   const edgeLeft=fadeEdges?clamp(num('reelEdgeLeft'),0,25)/100:0;
   const edgeRight=fadeEdges?clamp(num('reelEdgeRight'),0,25)/100:0;
   const symmetricEdge=(edgeLeft+edgeRight)/2;
@@ -421,35 +404,20 @@ function createInfiniteRenderer({ctx, getField: $, createCanvas, logo, positionA
     }
    }
   }
-  if(branded){
-   if(g.reel)drawReelBranding(g);
-   else drawLandscapeBranding(g);
-  }
+  if(branded)drawReelBranding(g);
   ScoreAnnotations.draw(ctx,g,positionAtTime,scoreFx.alpha,scoreEdges);
 
-  if(!g.reel&&$('showHead').checked){
-   ctx.save();
-   ctx.globalAlpha=scoreFx.alpha;
-   ctx.strokeStyle='#00522c';
-   ctx.lineWidth=2;
-   ctx.beginPath();
-   ctx.moveTo(head,y);
-   ctx.lineTo(head,y+band);
-   ctx.stroke();
-   ctx.restore();
-  }
-
   if(g.run){
-   const {start,end,visualEnd,fi,fo,fadeColor}=g.run;
+   const {start,end,visualEnd,fi,fo}=g.run;
    const elapsed=g.time-start,remain=(visualEnd??end)-g.time;
-   const closingCard=g.reel&&$('reelOutro').checked&&branded;
+   const closingCard=$('reelOutro').checked&&branded;
    const fadeIn=fi?clamp(elapsed/fi,0,1):1;
    const fadeOut=!closingCard&&fo?clamp(remain/fo,0,1):1;
    const opacity=1-Math.min(fadeIn,fadeOut);
    if(opacity>0){
     ctx.save();
     ctx.globalAlpha=opacity;
-    ctx.fillStyle=g.reel?reelBackground(g):fadeColor;
+    ctx.fillStyle=reelBackground(g);
     ctx.fillRect(0,0,W,H);
     ctx.restore();
    }

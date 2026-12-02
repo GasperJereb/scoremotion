@@ -38,7 +38,7 @@ const ScoreAnnotations = (() => {
   }
 
   function reserve(g, ctx, get, textSpec, metrics, annotations, bounds) {
-    if (!g.reel || !annotations.length || bounds.end <= bounds.start) return g;
+    if (!annotations.length || bounds.end <= bounds.start) return g;
     const cues = annotations.filter(cue => cue.text.trim());
     if (!cues.length) return g;
 
